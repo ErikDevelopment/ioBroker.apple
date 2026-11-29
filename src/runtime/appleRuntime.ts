@@ -1,6 +1,7 @@
 import type {
 	AppleErrorCode,
 	AppleTvApp,
+	AppleTvArtwork,
 	AppleTvCommand,
 	AppleTvConnectionStatus,
 	AppleTvRemoteCommand,
@@ -140,6 +141,7 @@ interface ProjectionPort {
 	initializeDevice(deviceId: string, state: 'discovered' | 'pairingRequired'): Promise<void>;
 	connection(deviceId: string, status: AppleTvConnectionStatus): Promise<void>;
 	snapshot(deviceId: string, snapshot: AppleTvSnapshot): Promise<void>;
+	artwork(deviceId: string, artwork: AppleTvArtwork | null): Promise<void>;
 	apps(deviceId: string, apps: readonly AppleTvApp[]): Promise<void>;
 	appCommandStarted(deviceId: string, action: 'refresh' | 'launch' | 'openurl', target?: string): Promise<void>;
 	appCommandResult(
@@ -238,6 +240,7 @@ export type AppleTvBackendFactory = (
 	callbacks: {
 		onSnapshot(snapshot: AppleTvSnapshot): void;
 		onConnection(status: AppleTvConnectionStatus): void;
+		onArtwork(artwork: AppleTvArtwork | null): void;
 	},
 ) => AppleTvBackendPort;
 
@@ -1280,6 +1283,12 @@ export class AppleRuntime {
 				this.enqueueProjection(() => this.projection.snapshot(target.deviceId, snapshot));
 				this.tryAutomaticAppRefresh(target.deviceId);
 			},
+			onArtwork: artwork => {
+				if (!this.devices.has(target.deviceId)) {
+					return;
+				}
+				this.enqueueProjection(() => this.projection.artwork(target.deviceId, artwork));
+			},
 			onConnection: status => {
 				const current = this.devices.get(target.deviceId);
 				if (current === undefined) {
@@ -1319,6 +1328,7 @@ export class AppleRuntime {
 				duration: 0,
 				position: 0,
 				isPlaying: false,
+				playbackState: 'unknown',
 				volumeAvailable: false,
 				volume: 0,
 				muted: false,

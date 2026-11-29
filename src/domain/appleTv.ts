@@ -55,6 +55,52 @@ export interface AppleTvApp {
 	name: string;
 }
 
+/** Normalized media playback state. */
+export type AppleTvPlaybackState = 'unknown' | 'playing' | 'paused' | 'stopped' | 'interrupted' | 'seeking';
+
+/** Stable vocabulary of {@link AppleTvPlaybackState}. */
+export const APPLE_TV_PLAYBACK_STATES: readonly AppleTvPlaybackState[] = [
+	'unknown',
+	'playing',
+	'paused',
+	'stopped',
+	'interrupted',
+	'seeking',
+];
+
+/** Combined device activity for simple automations. */
+export type AppleTvActivity = 'unknown' | 'off' | 'on' | 'paused' | 'playing';
+
+/** Stable vocabulary of {@link AppleTvActivity}. */
+export const APPLE_TV_ACTIVITIES: readonly AppleTvActivity[] = ['unknown', 'off', 'on', 'paused', 'playing'];
+
+/**
+ * Derives the combined activity from power and playback state.
+ *
+ * A sleeping device is `off` even if a stale playback state remains. Otherwise
+ * an active or seeking item is `playing`, a paused or interrupted item is
+ * `paused`, and any other known state is `on`.
+ *
+ * @param snapshot - Normalized device snapshot.
+ */
+export function deriveAppleTvActivity(
+	snapshot: Pick<AppleTvSnapshot, 'powerState' | 'playbackState' | 'isPlaying'>,
+): AppleTvActivity {
+	if (snapshot.powerState === 'asleep') {
+		return 'off';
+	}
+	if (snapshot.playbackState === 'playing' || snapshot.playbackState === 'seeking' || snapshot.isPlaying) {
+		return 'playing';
+	}
+	if (snapshot.playbackState === 'paused' || snapshot.playbackState === 'interrupted') {
+		return 'paused';
+	}
+	if (snapshot.powerState === 'unknown' && snapshot.playbackState === 'unknown') {
+		return 'unknown';
+	}
+	return 'on';
+}
+
 /** Normalized scalar snapshot projected into ioBroker states. */
 export interface AppleTvSnapshot {
 	/** Current power/attention state. */
@@ -75,6 +121,8 @@ export interface AppleTvSnapshot {
 	position: number;
 	/** Playback flag. */
 	isPlaying: boolean;
+	/** Normalized media playback state reported by the device. */
+	playbackState: AppleTvPlaybackState;
 	/** Whether volume state is currently available. */
 	volumeAvailable: boolean;
 	/** Normalized volume percent. */
@@ -83,6 +131,12 @@ export interface AppleTvSnapshot {
 	muted: boolean;
 	/** Current normalized capabilities. */
 	capabilities: AppleTvCapabilities;
+}
+
+/** Normalized cover artwork of the current Now Playing item. */
+export interface AppleTvArtwork {
+	/** Image source usable by visualizations: an HTTP(S) URL or a bounded `data:` URL. */
+	cover: string;
 }
 
 /** Independent protocol health plus normalized lifecycle. */
@@ -111,6 +165,7 @@ export function emptyAppleTvSnapshot(): AppleTvSnapshot {
 		duration: 0,
 		position: 0,
 		isPlaying: false,
+		playbackState: 'unknown',
 		volumeAvailable: false,
 		volume: 0,
 		muted: false,

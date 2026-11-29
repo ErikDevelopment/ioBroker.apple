@@ -28,17 +28,24 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 var appleTvBackend_exports = {};
 __export(appleTvBackend_exports, {
+  ARTWORK_SIZE: () => ARTWORK_SIZE,
   AppleTvBackend: () => AppleTvBackend,
   AppleTvBackendError: () => AppleTvBackendError,
+  MAX_ARTWORK_BYTES: () => MAX_ARTWORK_BYTES,
   executePowerCommand: () => executePowerCommand,
   isBundleId: () => isBundleId,
+  normalizeArtwork: () => normalizeArtwork,
   normalizeBackendError: () => normalizeBackendError,
   normalizeLaunchableApps: () => normalizeLaunchableApps,
-  normalizeOpenUrl: () => normalizeOpenUrl
+  normalizeOpenUrl: () => normalizeOpenUrl,
+  normalizePlaybackState: () => normalizePlaybackState
 });
 module.exports = __toCommonJS(appleTvBackend_exports);
 var import_appleTv = require("../../domain/appleTv");
 var import_sdkConversion = require("./sdkConversion");
+const ARTWORK_SIZE = 600;
+const MAX_ARTWORK_BYTES = 512 * 1024;
+const ARTWORK_MIME_TYPES = /* @__PURE__ */ new Set(["image/jpeg", "image/png", "image/webp"]);
 class AppleTvBackendError extends Error {
   /**
    * Creates one normalized backend error.
@@ -66,6 +73,12 @@ class AppleTvBackend {
   hasCompanion = false;
   stopping = false;
   snapshot = (0, import_appleTv.emptyAppleTvSnapshot)();
+  /** Incremented per request and on disposal so late artwork results are dropped. */
+  artworkGeneration = 0;
+  /** Identity of the item whose artwork was last requested. */
+  artworkTrackKey;
+  /** Last cover value handed to the adapter, for change suppression. */
+  publishedCover;
   /**
    * Updates non-durable service endpoints after every discovery.
    *
@@ -248,6 +261,52 @@ class AppleTvBackend {
     device.state.on("volumeMutedChanged", () => this.publishSnapshot());
     device.state.on("activeAppChanged", () => this.publishSnapshot());
     device.state.on("supportedCommandsChanged", () => this.publishSnapshot());
+    device.state.on("artworkChanged", () => this.refreshArtwork(true));
+  }
+  /**
+   * Requests artwork for the current item and publishes it when it changed.
+   *
+   * @param force - Re-request even if the item identity is unchanged (artwork update event).
+   */
+  refreshArtwork(force) {
+    const device = this.device;
+    if (device === void 0) {
+      return;
+    }
+    const snapshot = this.snapshot;
+    const trackKey = [snapshot.title, snapshot.artist, snapshot.album, snapshot.appBundleId].join("\0");
+    if (!force && trackKey === this.artworkTrackKey) {
+      return;
+    }
+    this.artworkTrackKey = trackKey;
+    const generation = ++this.artworkGeneration;
+    if (snapshot.title === "" && snapshot.album === "") {
+      this.publishArtwork(null);
+      return;
+    }
+    Promise.resolve().then(() => device.artwork.get(ARTWORK_SIZE, -1)).then(
+      (result) => {
+        if (generation === this.artworkGeneration && this.device === device) {
+          this.publishArtwork(normalizeArtwork(result));
+        }
+      },
+      () => {
+      }
+    );
+  }
+  /**
+   * Hands changed artwork to the adapter.
+   *
+   * @param artwork - Normalized artwork, or `null` when none is available.
+   */
+  publishArtwork(artwork) {
+    var _a;
+    const cover = (_a = artwork == null ? void 0 : artwork.cover) != null ? _a : "";
+    if (cover === this.publishedCover) {
+      return;
+    }
+    this.publishedCover = cover;
+    this.callbacks.onArtwork(artwork);
   }
   /** Captures current SDK getters as normalized scalars. */
   publishSnapshot() {
@@ -269,6 +328,7 @@ class AppleTvBackend {
       duration: finiteNonNegative(state.duration),
       position: finiteNonNegative(state.elapsedTime),
       isPlaying: state.isPlaying,
+      playbackState: normalizePlaybackState(state.playbackState),
       volumeAvailable: state.volumeAvailable,
       volume: normalizeVolume(state.volume),
       muted: state.isMuted,
@@ -282,6 +342,7 @@ class AppleTvBackend {
       }
     };
     this.callbacks.onSnapshot({ ...this.snapshot, capabilities: { ...this.snapshot.capabilities } });
+    this.refreshArtwork(false);
   }
   /** Returns the currently usable Companion Link app controller. */
   connectedApps() {
@@ -320,6 +381,9 @@ class AppleTvBackend {
     device.disconnect();
     await ((_a = device.companionLink) == null ? void 0 : _a.disconnectSafely());
     this.snapshot = (0, import_appleTv.emptyAppleTvSnapshot)();
+    this.artworkGeneration += 1;
+    this.artworkTrackKey = void 0;
+    this.publishedCover = void 0;
   }
 }
 async function executePowerCommand(controller, command) {
@@ -369,6 +433,47 @@ function normalizeOpenUrl(value) {
   }
   return candidate;
 }
+function normalizePlaybackState(value) {
+  switch (value) {
+    case 1:
+      return "playing";
+    case 2:
+      return "paused";
+    case 3:
+      return "stopped";
+    case 4:
+      return "interrupted";
+    case 5:
+      return "seeking";
+    default:
+      return "unknown";
+  }
+}
+function normalizeArtwork(result) {
+  if (result === null || result === void 0) {
+    return null;
+  }
+  if (typeof result.url === "string" && isHttpUrl(result.url)) {
+    return { cover: result.url };
+  }
+  const data = result.data;
+  const mimeType = typeof result.mimeType === "string" ? result.mimeType.toLowerCase() : "";
+  if (data instanceof Uint8Array && data.length > 0 && data.length <= MAX_ARTWORK_BYTES && ARTWORK_MIME_TYPES.has(mimeType)) {
+    return { cover: `data:${mimeType};base64,${Buffer.from(data).toString("base64")}` };
+  }
+  return null;
+}
+function isHttpUrl(value) {
+  if (value.length === 0 || value.length > 2048) {
+    return false;
+  }
+  try {
+    const parsed = new URL(value);
+    return (parsed.protocol === "https:" || parsed.protocol === "http:") && parsed.username === "" && parsed.password === "";
+  } catch {
+    return false;
+  }
+}
 function normalizeBackendError(error) {
   if (error instanceof AppleTvBackendError) {
     return error;
@@ -390,12 +495,16 @@ function normalizeVolume(value) {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  ARTWORK_SIZE,
   AppleTvBackend,
   AppleTvBackendError,
+  MAX_ARTWORK_BYTES,
   executePowerCommand,
   isBundleId,
+  normalizeArtwork,
   normalizeBackendError,
   normalizeLaunchableApps,
-  normalizeOpenUrl
+  normalizeOpenUrl,
+  normalizePlaybackState
 });
 //# sourceMappingURL=appleTvBackend.js.map

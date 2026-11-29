@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto';
 
-import type {
-	AppleTvApp,
-	AppleTvNavigationCommand,
-	AppleTvPlaybackCommand,
-	AppleTvPowerCommand,
-	AppleTvRemoteCommand,
+import {
+	APPLE_TV_ACTIVITIES,
+	APPLE_TV_PLAYBACK_STATES,
+	type AppleTvApp,
+	type AppleTvNavigationCommand,
+	type AppleTvPlaybackCommand,
+	type AppleTvPowerCommand,
+	type AppleTvRemoteCommand,
 } from '../domain/appleTv';
 import type { HomePodPlaybackCommand } from '../domain/homePod';
 import type { DiscoveredAirPlayReceiver, DiscoveredAppleTv, DiscoveredHomePod } from '../backends/apple/discoveryTypes';
@@ -126,6 +128,7 @@ export function appleTvObjectDefinitions(
 		state(`${root}.capabilities.nowPlaying`, 'Now Playing', booleanCommon('indicator', false)),
 		state(`${root}.capabilities.volume`, 'Volume state', booleanCommon('indicator', false)),
 		state(`${root}.capabilities.apps`, 'App catalog and launch', booleanCommon('indicator', false)),
+		state(`${root}.activity`, 'Activity', enumStringCommon(APPLE_TV_ACTIVITIES, 'unknown')),
 		channel(`${root}.power`, 'Power'),
 		state(`${root}.power.state`, 'Power state', stringCommon('text', 'unknown')),
 		channel(`${root}.nowPlaying`, 'Now Playing'),
@@ -137,6 +140,8 @@ export function appleTvObjectDefinitions(
 		state(`${root}.nowPlaying.duration`, 'Duration', numberCommon('value.interval', 0, { min: 0, unit: 's' })),
 		state(`${root}.nowPlaying.position`, 'Position', numberCommon('value.interval', 0, { min: 0, unit: 's' })),
 		state(`${root}.nowPlaying.isPlaying`, 'Playing', booleanCommon('media.state', false)),
+		state(`${root}.nowPlaying.state`, 'Playback state', enumStringCommon(APPLE_TV_PLAYBACK_STATES, 'unknown')),
+		state(`${root}.nowPlaying.cover`, 'Cover artwork', stringCommon('media.cover', '')),
 		channel(`${root}.volume`, 'Volume'),
 		state(`${root}.volume.available`, 'Volume available', booleanCommon('indicator', false)),
 		state(`${root}.volume.level`, 'Volume', appleTvVolumeCommon(volumeAvailable)),
@@ -616,6 +621,19 @@ function booleanCommon(role: string, def: boolean): StateCommonWithoutName {
  */
 function stringCommon(role: string, def: string): StateCommonWithoutName {
 	return { type: 'string', role, read: true, write: false, def };
+}
+
+/**
+ * Creates read-only string metadata restricted to a closed vocabulary.
+ *
+ * @param values - Allowed values, exposed as `common.states`.
+ * @param def - Safe default value contained in `values`.
+ */
+function enumStringCommon(values: readonly string[], def: string): StateCommonWithoutName {
+	return {
+		...stringCommon('text', def),
+		states: Object.fromEntries(values.map(value => [value, value])),
+	};
 }
 
 /**

@@ -5,8 +5,10 @@ import type {
 	DiscoveredHomePod,
 } from '../backends/apple/discoveryTypes';
 import {
+	deriveAppleTvActivity,
 	emptyAppleTvSnapshot,
 	type AppleTvApp,
+	type AppleTvArtwork,
 	type AppleTvCommand,
 	type AppleTvConnectionState,
 	type AppleTvConnectionStatus,
@@ -342,6 +344,7 @@ export class AppleTvProjection {
 			companion: false,
 		});
 		await this.snapshot(deviceId, emptyAppleTvSnapshot());
+		await this.artwork(deviceId, null);
 		await Promise.all([
 			this.write(`${root}.lastCommand.name`, ''),
 			this.write(`${root}.lastCommand.target`, ''),
@@ -406,6 +409,8 @@ export class AppleTvProjection {
 			this.write(`${root}.capabilities.volume`, snapshot.capabilities.volume),
 			this.write(`${root}.capabilities.apps`, snapshot.capabilities.apps),
 			this.write(`${root}.power.state`, snapshot.powerState),
+			this.write(`${root}.activity`, deriveAppleTvActivity(snapshot)),
+			this.write(`${root}.nowPlaying.state`, snapshot.playbackState),
 			this.write(`${root}.nowPlaying.title`, snapshot.title),
 			this.write(`${root}.nowPlaying.artist`, snapshot.artist),
 			this.write(`${root}.nowPlaying.album`, snapshot.album),
@@ -418,6 +423,16 @@ export class AppleTvProjection {
 			this.write(`${root}.volume.level`, snapshot.volume),
 			this.write(`${root}.volume.muted`, snapshot.muted),
 		]);
+	}
+
+	/**
+	 * Projects the cover artwork of the current Now Playing item.
+	 *
+	 * @param deviceId - Stable normalized identifier.
+	 * @param artwork - Normalized artwork, or `null` to clear the cover.
+	 */
+	public async artwork(deviceId: string, artwork: AppleTvArtwork | null): Promise<void> {
+		await this.write(`${deviceObjectId(deviceId)}.nowPlaying.cover`, artwork?.cover ?? '');
 	}
 
 	/**

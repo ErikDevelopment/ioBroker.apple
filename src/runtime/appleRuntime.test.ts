@@ -11,7 +11,7 @@ import type {
 	DiscoveredDeviceSummary,
 	DiscoveredHomePod,
 } from '../backends/apple/discoveryTypes';
-import type { AppleTvConnectionStatus, AppleTvRemoteCommand, AppleTvSnapshot } from '../domain/appleTv';
+import type { AppleTvArtwork, AppleTvConnectionStatus, AppleTvRemoteCommand, AppleTvSnapshot } from '../domain/appleTv';
 import { emptyAppleTvSnapshot } from '../domain/appleTv';
 import type { HomePodCommand, HomePodConnectionStatus, HomePodSnapshot } from '../domain/homePod';
 import type { ManagedDiscoveryDeviceClass, ManagedDiscoveryDeviceRecord } from '../persistence/managedDeviceStore';
@@ -526,6 +526,33 @@ describe('AppleRuntime', () => {
 		await runtime.stop();
 	});
 
+	it('projects backend artwork updates for the reporting Apple TV only', async () => {
+		const target = discoveredTarget();
+		const projection = new ProjectionFake();
+		const backend = new BackendFake();
+		const runtime = new AppleRuntime(
+			projection,
+			new CredentialStoreFake(credentials()),
+			{ info: () => undefined, warn: () => undefined, debug: () => undefined },
+			60_000,
+			testTimerScheduler,
+			new DiscoveryFake([target]),
+			new PairingFake(),
+			backend.factory,
+		);
+
+		await runtime.start();
+		backend.emitArtwork({ cover: 'https://is1-ssl.mzstatic.com/image/600x600.jpg' });
+		backend.emitArtwork(null);
+		await nextTurn();
+
+		expect(projection.artworkCalls).to.deep.equal([
+			{ deviceId: target.deviceId, cover: 'https://is1-ssl.mzstatic.com/image/600x600.jpg' },
+			{ deviceId: target.deviceId, cover: '' },
+		]);
+		await runtime.stop();
+	});
+
 	it('retries an unexpectedly disconnected paired target after rediscovery', async () => {
 		const target = discoveredTarget();
 		const backend = new BackendFake();
@@ -677,6 +704,7 @@ class ProjectionFake {
 	public discoveredCalls: { deviceId: string; paired: boolean }[] = [];
 	public connectionCalls: AppleTvConnectionStatus[] = [];
 	public snapshotCount = 0;
+	public artworkCalls: { deviceId: string; cover: string }[] = [];
 	public commandResults: { command: string; status: string; error?: string }[] = [];
 	public volumeCommandResults: { command: string; status: string; error?: string; acknowledgedValue?: number }[] = [];
 	public appCount = 0;
@@ -743,6 +771,10 @@ class ProjectionFake {
 	}
 	public snapshot(_deviceId: string, _snapshot: AppleTvSnapshot): Promise<void> {
 		this.snapshotCount += 1;
+		return Promise.resolve();
+	}
+	public artwork(deviceId: string, artwork: AppleTvArtwork | null): Promise<void> {
+		this.artworkCalls.push({ deviceId, cover: artwork?.cover ?? '' });
 		return Promise.resolve();
 	}
 	public apps(_deviceId: string, apps: readonly { bundleId: string; name: string }[]): Promise<void> {
@@ -1102,6 +1134,10 @@ class BackendFake {
 
 	public emitSnapshot(snapshot: AppleTvSnapshot): void {
 		this.callbacks?.onSnapshot(snapshot);
+	}
+
+	public emitArtwork(artwork: AppleTvArtwork | null): void {
+		this.callbacks?.onArtwork(artwork);
 	}
 }
 

@@ -981,6 +981,12 @@ class AppleRuntime {
         this.enqueueProjection(() => this.projection.snapshot(target.deviceId, snapshot));
         this.tryAutomaticAppRefresh(target.deviceId);
       },
+      onArtwork: (artwork) => {
+        if (!this.devices.has(target.deviceId)) {
+          return;
+        }
+        this.enqueueProjection(() => this.projection.artwork(target.deviceId, artwork));
+      },
       onConnection: (status) => {
         const current = this.devices.get(target.deviceId);
         if (current === void 0) {
@@ -1020,6 +1026,7 @@ class AppleRuntime {
         duration: 0,
         position: 0,
         isPlaying: false,
+        playbackState: "unknown",
         volumeAvailable: false,
         volume: 0,
         muted: false,
