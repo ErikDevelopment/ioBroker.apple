@@ -168,6 +168,18 @@ describe('Apple object definitions', () => {
 		expect(duration?.object.common).to.include({ min: 0, unit: 's' });
 	});
 
+	it('exposes the Now Playing cover as a read-only media.cover string', () => {
+		const cover = appleTvObjectDefinitions(target(), false).find(entry => entry.id.endsWith('.nowPlaying.cover'));
+		expect(cover?.object.type).to.equal('state');
+		expect(cover?.object.common).to.include({
+			type: 'string',
+			role: 'media.cover',
+			read: true,
+			write: false,
+			def: '',
+		});
+	});
+
 	it('keeps the app catalog read-only and exposes only capability-gated app controls', () => {
 		const base = appleTvObjectDefinitions(target(), false);
 		const controls = appleTvAppsObjectDefinitions('020000000001');

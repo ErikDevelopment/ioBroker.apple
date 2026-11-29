@@ -6,9 +6,56 @@ import {
 	AppleTvBackendError,
 	executePowerCommand,
 	isBundleId,
+	MAX_ARTWORK_BYTES,
+	normalizeArtwork,
 	normalizeLaunchableApps,
 	normalizeOpenUrl,
 } from './appleTvBackend';
+
+describe('AppleTvBackend artwork normalization', () => {
+	const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]);
+
+	it('prefers a direct HTTP(S) URL and never inlines bytes alongside it', () => {
+		expect(
+			normalizeArtwork({
+				url: 'https://is1-ssl.mzstatic.com/image/600x600.jpg',
+				data: jpeg,
+				mimeType: 'image/jpeg',
+			}),
+		).to.deep.equal({ cover: 'https://is1-ssl.mzstatic.com/image/600x600.jpg' });
+	});
+
+	it('builds a data URL from embedded bytes of an allowed image type', () => {
+		expect(normalizeArtwork({ url: null, data: jpeg, mimeType: 'IMAGE/JPEG' })).to.deep.equal({
+			cover: `data:image/jpeg;base64,${Buffer.from(jpeg).toString('base64')}`,
+		});
+	});
+
+	it('falls back to bytes when the URL is unsafe or not HTTP(S)', () => {
+		for (const url of [
+			'file:///etc/passwd',
+			'javascript:alert(1)',
+			'https://user:secret@example.com/a.jpg',
+			'nonsense',
+		]) {
+			expect(normalizeArtwork({ url, data: jpeg, mimeType: 'image/png' })?.cover).to.match(
+				/^data:image\/png;base64,/,
+			);
+		}
+	});
+
+	it('returns null for missing, empty, oversized, or non-image artwork', () => {
+		expect(normalizeArtwork(null)).to.equal(null);
+		expect(normalizeArtwork(undefined)).to.equal(null);
+		expect(normalizeArtwork({ url: null, data: null, mimeType: 'image/jpeg' })).to.equal(null);
+		expect(normalizeArtwork({ url: null, data: new Uint8Array(0), mimeType: 'image/jpeg' })).to.equal(null);
+		expect(
+			normalizeArtwork({ url: null, data: new Uint8Array(MAX_ARTWORK_BYTES + 1), mimeType: 'image/jpeg' }),
+		).to.equal(null);
+		expect(normalizeArtwork({ url: null, data: jpeg, mimeType: 'image/svg+xml' })).to.equal(null);
+		expect(normalizeArtwork({ url: null, data: jpeg, mimeType: 'text/html' })).to.equal(null);
+	});
+});
 
 describe('AppleTvBackend app normalization', () => {
 	it('de-duplicates and sorts valid launchable apps without exposing SDK records', () => {

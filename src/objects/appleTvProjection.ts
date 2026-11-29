@@ -7,6 +7,7 @@ import type {
 import {
 	emptyAppleTvSnapshot,
 	type AppleTvApp,
+	type AppleTvArtwork,
 	type AppleTvCommand,
 	type AppleTvConnectionState,
 	type AppleTvConnectionStatus,
@@ -342,6 +343,7 @@ export class AppleTvProjection {
 			companion: false,
 		});
 		await this.snapshot(deviceId, emptyAppleTvSnapshot());
+		await this.artwork(deviceId, null);
 		await Promise.all([
 			this.write(`${root}.lastCommand.name`, ''),
 			this.write(`${root}.lastCommand.target`, ''),
@@ -418,6 +420,16 @@ export class AppleTvProjection {
 			this.write(`${root}.volume.level`, snapshot.volume),
 			this.write(`${root}.volume.muted`, snapshot.muted),
 		]);
+	}
+
+	/**
+	 * Projects the cover artwork of the current Now Playing item.
+	 *
+	 * @param deviceId - Stable normalized identifier.
+	 * @param artwork - Normalized artwork, or `null` to clear the cover.
+	 */
+	public async artwork(deviceId: string, artwork: AppleTvArtwork | null): Promise<void> {
+		await this.write(`${deviceObjectId(deviceId)}.nowPlaying.cover`, artwork?.cover ?? '');
 	}
 
 	/**

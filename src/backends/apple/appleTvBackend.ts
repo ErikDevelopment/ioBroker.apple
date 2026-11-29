@@ -3,6 +3,7 @@ import type { AppleTV } from '@basmilius/apple-sdk' with { 'resolution-mode': 'i
 import {
 	emptyAppleTvSnapshot,
 	type AppleTvApp,
+	type AppleTvArtwork,
 	type AppleErrorCode,
 	type AppleTvConnectionStatus,
 	type AppleTvPowerCommand,
@@ -19,6 +20,27 @@ export interface AppleTvBackendCallbacks {
 	onSnapshot(snapshot: AppleTvSnapshot): void;
 	/** Receives independent protocol health. */
 	onConnection(status: AppleTvConnectionStatus): void;
+	/** Receives changed cover artwork, or `null` when the current item has none. */
+	onArtwork(artwork: AppleTvArtwork | null): void;
+}
+
+/** Requested artwork edge length in pixels; the SDK keeps the aspect ratio. */
+export const ARTWORK_SIZE = 600;
+
+/** Upper bound for inline artwork bytes before base64 encoding. */
+export const MAX_ARTWORK_BYTES = 512 * 1024;
+
+/** Image types accepted for inline `data:` URLs. */
+const ARTWORK_MIME_TYPES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+/** Project-owned view of one SDK artwork result. */
+export interface ArtworkSource {
+	/** Direct artwork URL, if the item provides one. */
+	readonly url: string | null;
+	/** Raw image bytes, if the item embeds them. */
+	readonly data: Uint8Array | null;
+	/** Declared MIME type of the raw bytes. */
+	readonly mimeType: string;
 }
 
 /** Stable backend error without raw protocol details. */
@@ -40,6 +62,12 @@ export class AppleTvBackend {
 	private hasCompanion = false;
 	private stopping = false;
 	private snapshot = emptyAppleTvSnapshot();
+	/** Incremented per request and on disposal so late artwork results are dropped. */
+	private artworkGeneration = 0;
+	/** Identity of the item whose artwork was last requested. */
+	private artworkTrackKey: string | undefined;
+	/** Last cover value handed to the adapter, for change suppression. */
+	private publishedCover: string | undefined;
 
 	/**
 	 * Creates one target facade.
@@ -243,6 +271,56 @@ export class AppleTvBackend {
 		device.state.on('volumeMutedChanged', () => this.publishSnapshot());
 		device.state.on('activeAppChanged', () => this.publishSnapshot());
 		device.state.on('supportedCommandsChanged', () => this.publishSnapshot());
+		device.state.on('artworkChanged', () => this.refreshArtwork(true));
+	}
+
+	/**
+	 * Requests artwork for the current item and publishes it when it changed.
+	 *
+	 * @param force - Re-request even if the item identity is unchanged (artwork update event).
+	 */
+	private refreshArtwork(force: boolean): void {
+		const device = this.device;
+		if (device === undefined) {
+			return;
+		}
+		const snapshot = this.snapshot;
+		const trackKey = [snapshot.title, snapshot.artist, snapshot.album, snapshot.appBundleId].join('\u0000');
+		if (!force && trackKey === this.artworkTrackKey) {
+			return;
+		}
+		this.artworkTrackKey = trackKey;
+		const generation = ++this.artworkGeneration;
+		if (snapshot.title === '' && snapshot.album === '') {
+			this.publishArtwork(null);
+			return;
+		}
+		Promise.resolve()
+			.then(() => device.artwork.get(ARTWORK_SIZE, -1))
+			.then(
+				result => {
+					if (generation === this.artworkGeneration && this.device === device) {
+						this.publishArtwork(normalizeArtwork(result));
+					}
+				},
+				() => {
+					// Artwork is optional metadata; keep the last published cover on transient failures.
+				},
+			);
+	}
+
+	/**
+	 * Hands changed artwork to the adapter.
+	 *
+	 * @param artwork - Normalized artwork, or `null` when none is available.
+	 */
+	private publishArtwork(artwork: AppleTvArtwork | null): void {
+		const cover = artwork?.cover ?? '';
+		if (cover === this.publishedCover) {
+			return;
+		}
+		this.publishedCover = cover;
+		this.callbacks.onArtwork(artwork);
 	}
 
 	/** Captures current SDK getters as normalized scalars. */
@@ -277,6 +355,7 @@ export class AppleTvBackend {
 			},
 		};
 		this.callbacks.onSnapshot({ ...this.snapshot, capabilities: { ...this.snapshot.capabilities } });
+		this.refreshArtwork(false);
 	}
 
 	/** Returns the currently usable Companion Link app controller. */
@@ -320,6 +399,9 @@ export class AppleTvBackend {
 		device.disconnect();
 		await device.companionLink?.disconnectSafely();
 		this.snapshot = emptyAppleTvSnapshot();
+		this.artworkGeneration += 1;
+		this.artworkTrackKey = undefined;
+		this.publishedCover = undefined;
 	}
 }
 
@@ -417,6 +499,56 @@ export function normalizeOpenUrl(value: string): string {
 		throw new AppleTvBackendError('unsupported');
 	}
 	return candidate;
+}
+
+/**
+ * Converts one untrusted SDK artwork result into a bounded image source.
+ *
+ * A direct HTTP(S) URL is preferred because it keeps the state small; the adapter
+ * never dereferences it. Embedded bytes become a `data:` URL only for known image
+ * types up to {@link MAX_ARTWORK_BYTES}.
+ *
+ * @param result - SDK artwork result, or `null` when the item has none.
+ */
+export function normalizeArtwork(result: ArtworkSource | null | undefined): AppleTvArtwork | null {
+	if (result === null || result === undefined) {
+		return null;
+	}
+	if (typeof result.url === 'string' && isHttpUrl(result.url)) {
+		return { cover: result.url };
+	}
+	const data = result.data;
+	const mimeType = typeof result.mimeType === 'string' ? result.mimeType.toLowerCase() : '';
+	if (
+		data instanceof Uint8Array &&
+		data.length > 0 &&
+		data.length <= MAX_ARTWORK_BYTES &&
+		ARTWORK_MIME_TYPES.has(mimeType)
+	) {
+		return { cover: `data:${mimeType};base64,${Buffer.from(data).toString('base64')}` };
+	}
+	return null;
+}
+
+/**
+ * Accepts bounded credential-free HTTP(S) URLs only.
+ *
+ * @param value - Candidate URL.
+ */
+function isHttpUrl(value: string): boolean {
+	if (value.length === 0 || value.length > 2048) {
+		return false;
+	}
+	try {
+		const parsed = new URL(value);
+		return (
+			(parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+			parsed.username === '' &&
+			parsed.password === ''
+		);
+	} catch {
+		return false;
+	}
 }
 
 /**

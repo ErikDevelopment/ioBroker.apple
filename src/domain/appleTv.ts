@@ -85,6 +85,12 @@ export interface AppleTvSnapshot {
 	capabilities: AppleTvCapabilities;
 }
 
+/** Normalized cover artwork of the current Now Playing item. */
+export interface AppleTvArtwork {
+	/** Image source usable by visualizations: an HTTP(S) URL or a bounded `data:` URL. */
+	cover: string;
+}
+
 /** Independent protocol health plus normalized lifecycle. */
 export interface AppleTvConnectionStatus {
 	/** Normalized aggregate state. */

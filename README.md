@@ -144,7 +144,8 @@ Active managed generic AirPlay Receivers with a stable AirPlay/RAOP device ID
 additionally get a read-only per-device discovery and advertised-service inventory. An
 Apple TV tree contains
 read-only information, independent AirPlay and Companion Link health,
-capabilities, power, Now Playing, volume, and the last command result. Writable
+capabilities, power, Now Playing (including `nowPlaying.cover`, an image URL or
+`data:` URL of the current artwork), volume, and the last command result. Writable
 navigation, playback, power, and app states are created only after the connected
 device reports the corresponding capability.
 
@@ -218,7 +219,10 @@ pre-1.0 compatibility and migration policy, are documented in
 
 ## Changelog
 
-No unreleased changes.
+### **WORK IN PROGRESS**
+
+- Add Apple TV `nowPlaying.cover` with the current cover artwork as an HTTP(S)
+  URL or bounded `data:` URL ([ADR 0020](docs/decisions/0020-appletv-now-playing-cover.md)).
 
 ### 0.4.1 - 2026-10-01
 

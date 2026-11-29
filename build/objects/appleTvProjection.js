@@ -303,6 +303,7 @@ class AppleTvProjection {
       companion: false
     });
     await this.snapshot(deviceId, (0, import_appleTv.emptyAppleTvSnapshot)());
+    await this.artwork(deviceId, null);
     await Promise.all([
       this.write(`${root}.lastCommand.name`, ""),
       this.write(`${root}.lastCommand.target`, ""),
@@ -373,6 +374,16 @@ class AppleTvProjection {
       this.write(`${root}.volume.level`, snapshot.volume),
       this.write(`${root}.volume.muted`, snapshot.muted)
     ]);
+  }
+  /**
+   * Projects the cover artwork of the current Now Playing item.
+   *
+   * @param deviceId - Stable normalized identifier.
+   * @param artwork - Normalized artwork, or `null` to clear the cover.
+   */
+  async artwork(deviceId, artwork) {
+    var _a;
+    await this.write(`${(0, import_objectDefinitions.deviceObjectId)(deviceId)}.nowPlaying.cover`, (_a = artwork == null ? void 0 : artwork.cover) != null ? _a : "");
   }
   /**
    * Projects one complete, deterministically ordered launchable-app catalog.

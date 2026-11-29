@@ -137,6 +137,7 @@ export function appleTvObjectDefinitions(
 		state(`${root}.nowPlaying.duration`, 'Duration', numberCommon('value.interval', 0, { min: 0, unit: 's' })),
 		state(`${root}.nowPlaying.position`, 'Position', numberCommon('value.interval', 0, { min: 0, unit: 's' })),
 		state(`${root}.nowPlaying.isPlaying`, 'Playing', booleanCommon('media.state', false)),
+		state(`${root}.nowPlaying.cover`, 'Cover artwork', stringCommon('media.cover', '')),
 		channel(`${root}.volume`, 'Volume'),
 		state(`${root}.volume.available`, 'Volume available', booleanCommon('indicator', false)),
 		state(`${root}.volume.level`, 'Volume', appleTvVolumeCommon(volumeAvailable)),
