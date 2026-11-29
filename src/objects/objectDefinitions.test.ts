@@ -168,6 +168,34 @@ describe('Apple object definitions', () => {
 		expect(duration?.object.common).to.include({ min: 0, unit: 's' });
 	});
 
+	it('exposes activity and playback state as read-only closed vocabularies', () => {
+		const definitions = appleTvObjectDefinitions(target(), false);
+		const activity = definitions.find(entry => entry.id.endsWith('.020000000001.activity'));
+		const playback = definitions.find(entry => entry.id.endsWith('.nowPlaying.state'));
+		expect(activity?.object.common).to.deep.include({
+			type: 'string',
+			role: 'text',
+			read: true,
+			write: false,
+			def: 'unknown',
+			states: { unknown: 'unknown', off: 'off', on: 'on', paused: 'paused', playing: 'playing' },
+		});
+		expect(playback?.object.common).to.deep.include({
+			type: 'string',
+			role: 'text',
+			write: false,
+			def: 'unknown',
+		});
+		expect(Object.keys((playback?.object.common as ioBroker.StateCommon).states ?? {})).to.deep.equal([
+			'unknown',
+			'playing',
+			'paused',
+			'stopped',
+			'interrupted',
+			'seeking',
+		]);
+	});
+
 	it('exposes the Now Playing cover as a read-only media.cover string', () => {
 		const cover = appleTvObjectDefinitions(target(), false).find(entry => entry.id.endsWith('.nowPlaying.cover'));
 		expect(cover?.object.type).to.equal('state');

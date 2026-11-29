@@ -10,7 +10,27 @@ import {
 	normalizeArtwork,
 	normalizeLaunchableApps,
 	normalizeOpenUrl,
+	normalizePlaybackState,
 } from './appleTvBackend';
+
+describe('AppleTvBackend playback state normalization', () => {
+	it('maps protocol playback enum values to the public vocabulary', () => {
+		expect([0, 1, 2, 3, 4, 5].map(normalizePlaybackState)).to.deep.equal([
+			'unknown',
+			'playing',
+			'paused',
+			'stopped',
+			'interrupted',
+			'seeking',
+		]);
+	});
+
+	it('treats missing or unexpected values as unknown', () => {
+		expect(normalizePlaybackState(undefined)).to.equal('unknown');
+		expect(normalizePlaybackState(42)).to.equal('unknown');
+		expect(normalizePlaybackState(-1)).to.equal('unknown');
+	});
+});
 
 describe('AppleTvBackend artwork normalization', () => {
 	const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0]);

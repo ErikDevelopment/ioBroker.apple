@@ -30,6 +30,31 @@ describe('AppleTvProjection', () => {
 		expect(adapter.lastValue('.connection.state')).to.equal('online');
 	});
 
+	it('projects playback state and the derived activity with each snapshot', async () => {
+		const adapter = new ProjectionAdapterFake();
+		const projection = new AppleTvProjection(adapter);
+		await projection.discovered(target(), true, false);
+		await projection.initializeDevice('020000000001', 'discovered');
+		expect(adapter.lastValue('.020000000001.activity')).to.equal('unknown');
+		expect(adapter.lastValue('.nowPlaying.state')).to.equal('unknown');
+
+		await projection.snapshot('020000000001', {
+			...emptyAppleTvSnapshot(),
+			powerState: 'awake',
+			playbackState: 'paused',
+		});
+		expect(adapter.lastValue('.020000000001.activity')).to.equal('paused');
+		expect(adapter.lastValue('.nowPlaying.state')).to.equal('paused');
+
+		await projection.snapshot('020000000001', {
+			...emptyAppleTvSnapshot(),
+			powerState: 'asleep',
+			playbackState: 'paused',
+		});
+		expect(adapter.lastValue('.020000000001.activity')).to.equal('off');
+		expect(adapter.writes.every(write => write.ack)).to.equal(true);
+	});
+
 	it('projects and clears the Now Playing cover as an acknowledged value', async () => {
 		const adapter = new ProjectionAdapterFake();
 		const projection = new AppleTvProjection(adapter);

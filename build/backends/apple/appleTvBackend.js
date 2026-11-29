@@ -37,7 +37,8 @@ __export(appleTvBackend_exports, {
   normalizeArtwork: () => normalizeArtwork,
   normalizeBackendError: () => normalizeBackendError,
   normalizeLaunchableApps: () => normalizeLaunchableApps,
-  normalizeOpenUrl: () => normalizeOpenUrl
+  normalizeOpenUrl: () => normalizeOpenUrl,
+  normalizePlaybackState: () => normalizePlaybackState
 });
 module.exports = __toCommonJS(appleTvBackend_exports);
 var import_appleTv = require("../../domain/appleTv");
@@ -327,6 +328,7 @@ class AppleTvBackend {
       duration: finiteNonNegative(state.duration),
       position: finiteNonNegative(state.elapsedTime),
       isPlaying: state.isPlaying,
+      playbackState: normalizePlaybackState(state.playbackState),
       volumeAvailable: state.volumeAvailable,
       volume: normalizeVolume(state.volume),
       muted: state.isMuted,
@@ -431,6 +433,22 @@ function normalizeOpenUrl(value) {
   }
   return candidate;
 }
+function normalizePlaybackState(value) {
+  switch (value) {
+    case 1:
+      return "playing";
+    case 2:
+      return "paused";
+    case 3:
+      return "stopped";
+    case 4:
+      return "interrupted";
+    case 5:
+      return "seeking";
+    default:
+      return "unknown";
+  }
+}
 function normalizeArtwork(result) {
   if (result === null || result === void 0) {
     return null;
@@ -486,6 +504,7 @@ function normalizeVolume(value) {
   normalizeArtwork,
   normalizeBackendError,
   normalizeLaunchableApps,
-  normalizeOpenUrl
+  normalizeOpenUrl,
+  normalizePlaybackState
 });
 //# sourceMappingURL=appleTvBackend.js.map

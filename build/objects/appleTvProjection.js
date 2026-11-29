@@ -362,6 +362,8 @@ class AppleTvProjection {
       this.write(`${root}.capabilities.volume`, snapshot.capabilities.volume),
       this.write(`${root}.capabilities.apps`, snapshot.capabilities.apps),
       this.write(`${root}.power.state`, snapshot.powerState),
+      this.write(`${root}.activity`, (0, import_appleTv.deriveAppleTvActivity)(snapshot)),
+      this.write(`${root}.nowPlaying.state`, snapshot.playbackState),
       this.write(`${root}.nowPlaying.title`, snapshot.title),
       this.write(`${root}.nowPlaying.artist`, snapshot.artist),
       this.write(`${root}.nowPlaying.album`, snapshot.album),

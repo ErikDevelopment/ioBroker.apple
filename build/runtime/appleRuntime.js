@@ -1026,6 +1026,7 @@ class AppleRuntime {
         duration: 0,
         position: 0,
         isPlaying: false,
+        playbackState: "unknown",
         volumeAvailable: false,
         volume: 0,
         muted: false,

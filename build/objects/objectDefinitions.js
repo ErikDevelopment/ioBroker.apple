@@ -43,6 +43,7 @@ __export(objectDefinitions_exports, {
 });
 module.exports = __toCommonJS(objectDefinitions_exports);
 var import_node_crypto = require("node:crypto");
+var import_appleTv = require("../domain/appleTv");
 const NAVIGATION_COMMANDS = [
   "up",
   "down",
@@ -122,6 +123,7 @@ function appleTvObjectDefinitions(target, remoteAvailable, powerAvailable = fals
     state(`${root}.capabilities.nowPlaying`, "Now Playing", booleanCommon("indicator", false)),
     state(`${root}.capabilities.volume`, "Volume state", booleanCommon("indicator", false)),
     state(`${root}.capabilities.apps`, "App catalog and launch", booleanCommon("indicator", false)),
+    state(`${root}.activity`, "Activity", enumStringCommon(import_appleTv.APPLE_TV_ACTIVITIES, "unknown")),
     channel(`${root}.power`, "Power"),
     state(`${root}.power.state`, "Power state", stringCommon("text", "unknown")),
     channel(`${root}.nowPlaying`, "Now Playing"),
@@ -133,6 +135,7 @@ function appleTvObjectDefinitions(target, remoteAvailable, powerAvailable = fals
     state(`${root}.nowPlaying.duration`, "Duration", numberCommon("value.interval", 0, { min: 0, unit: "s" })),
     state(`${root}.nowPlaying.position`, "Position", numberCommon("value.interval", 0, { min: 0, unit: "s" })),
     state(`${root}.nowPlaying.isPlaying`, "Playing", booleanCommon("media.state", false)),
+    state(`${root}.nowPlaying.state`, "Playback state", enumStringCommon(import_appleTv.APPLE_TV_PLAYBACK_STATES, "unknown")),
     state(`${root}.nowPlaying.cover`, "Cover artwork", stringCommon("media.cover", "")),
     channel(`${root}.volume`, "Volume"),
     state(`${root}.volume.available`, "Volume available", booleanCommon("indicator", false)),
@@ -426,6 +429,12 @@ function booleanCommon(role, def) {
 }
 function stringCommon(role, def) {
   return { type: "string", role, read: true, write: false, def };
+}
+function enumStringCommon(values, def) {
+  return {
+    ...stringCommon("text", def),
+    states: Object.fromEntries(values.map((value) => [value, value]))
+  };
 }
 function numberCommon(role, def, metadata = {}) {
   return { type: "number", role, read: true, write: false, def, ...metadata };

@@ -18,9 +18,36 @@ var __copyProps = (to, from, except, desc) => {
 var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 var appleTv_exports = {};
 __export(appleTv_exports, {
+  APPLE_TV_ACTIVITIES: () => APPLE_TV_ACTIVITIES,
+  APPLE_TV_PLAYBACK_STATES: () => APPLE_TV_PLAYBACK_STATES,
+  deriveAppleTvActivity: () => deriveAppleTvActivity,
   emptyAppleTvSnapshot: () => emptyAppleTvSnapshot
 });
 module.exports = __toCommonJS(appleTv_exports);
+const APPLE_TV_PLAYBACK_STATES = [
+  "unknown",
+  "playing",
+  "paused",
+  "stopped",
+  "interrupted",
+  "seeking"
+];
+const APPLE_TV_ACTIVITIES = ["unknown", "off", "on", "paused", "playing"];
+function deriveAppleTvActivity(snapshot) {
+  if (snapshot.powerState === "asleep") {
+    return "off";
+  }
+  if (snapshot.playbackState === "playing" || snapshot.playbackState === "seeking" || snapshot.isPlaying) {
+    return "playing";
+  }
+  if (snapshot.playbackState === "paused" || snapshot.playbackState === "interrupted") {
+    return "paused";
+  }
+  if (snapshot.powerState === "unknown" && snapshot.playbackState === "unknown") {
+    return "unknown";
+  }
+  return "on";
+}
 function emptyAppleTvSnapshot() {
   return {
     powerState: "unknown",
@@ -32,6 +59,7 @@ function emptyAppleTvSnapshot() {
     duration: 0,
     position: 0,
     isPlaying: false,
+    playbackState: "unknown",
     volumeAvailable: false,
     volume: 0,
     muted: false,
@@ -47,6 +75,9 @@ function emptyAppleTvSnapshot() {
 }
 // Annotate the CommonJS export names for ESM import in node:
 0 && (module.exports = {
+  APPLE_TV_ACTIVITIES,
+  APPLE_TV_PLAYBACK_STATES,
+  deriveAppleTvActivity,
   emptyAppleTvSnapshot
 });
 //# sourceMappingURL=appleTv.js.map

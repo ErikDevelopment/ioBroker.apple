@@ -4,6 +4,7 @@ import {
 	emptyAppleTvSnapshot,
 	type AppleTvApp,
 	type AppleTvArtwork,
+	type AppleTvPlaybackState,
 	type AppleErrorCode,
 	type AppleTvConnectionStatus,
 	type AppleTvPowerCommand,
@@ -342,6 +343,7 @@ export class AppleTvBackend {
 			duration: finiteNonNegative(state.duration),
 			position: finiteNonNegative(state.elapsedTime),
 			isPlaying: state.isPlaying,
+			playbackState: normalizePlaybackState(state.playbackState),
 			volumeAvailable: state.volumeAvailable,
 			volume: normalizeVolume(state.volume),
 			muted: state.isMuted,
@@ -499,6 +501,31 @@ export function normalizeOpenUrl(value: string): string {
 		throw new AppleTvBackendError('unsupported');
 	}
 	return candidate;
+}
+
+/**
+ * Maps the protocol `PlaybackState.Enum` value to the public vocabulary.
+ *
+ * Values follow the MediaRemote protobuf: 1 Playing, 2 Paused, 3 Stopped,
+ * 4 Interrupted, 5 Seeking; everything else, including 0 Unknown, is `unknown`.
+ *
+ * @param value - Raw enum value, or `undefined` before the first update.
+ */
+export function normalizePlaybackState(value: number | undefined): AppleTvPlaybackState {
+	switch (value) {
+		case 1:
+			return 'playing';
+		case 2:
+			return 'paused';
+		case 3:
+			return 'stopped';
+		case 4:
+			return 'interrupted';
+		case 5:
+			return 'seeking';
+		default:
+			return 'unknown';
+	}
 }
 
 /**
